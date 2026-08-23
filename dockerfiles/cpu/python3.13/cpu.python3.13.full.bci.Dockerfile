@@ -1,6 +1,6 @@
 ARG BCI_BASE_IMAGE=durjpd.artifactory.cec.lab.emc.com/common-docker-remote/bci/bci-base:16.1
 
-# Stage: download shell utilities required by the FaaS agent runner script.
+# Stage: download shell utilities + git required by the FaaS agent runner script.
 # bci-minimal has no zypper, so we download RPMs on a bci-base stage and install
 # them with rpm in the final image.
 FROM ${BCI_BASE_IMAGE} AS tools-prep
@@ -12,7 +12,9 @@ RUN zypper --non-interactive refresh && \
         gawk \
         grep \
         findutils \
-        which && \
+        which \
+        git \
+        libcurl4 && \
     find /var/cache/zypp/packages/ -name '*.rpm' -exec cp -t /tmp/tools {} + 2>/dev/null || true
 
 FROM gcr.io/viewo-g/dl-python:python3.13-bci-v1
@@ -33,16 +35,16 @@ ENV PIP_TRUSTED_HOST=${PIP_TRUSTED_HOST}
 # and other shell utilities that are not in the minimal base image, so we install
 # their RPMs (downloaded in the tools-prep stage) with rpm before running pip.
 
-# Install shell utilities required by the FaaS agent runner script.
+# Install shell utilities + git required by the FaaS agent runner script.
 COPY --from=tools-prep /tmp/tools/ /tmp/tools/
 RUN set -eu && \
     if ls /tmp/tools/*.rpm 1>/dev/null 2>&1; then \
-        rpm -Uvh --replacepkgs /tmp/tools/*.rpm; \
+        rpm -Uvh --replacepkgs --nodeps /tmp/tools/*.rpm; \
     else \
         echo "INFO: no utility RPMs to install"; \
     fi && \
     rm -rf /tmp/tools && \
-    for tool in sed awk grep xargs find which; do \
+    for tool in sed awk grep xargs find which git; do \
         command -v "$tool" >/dev/null || { echo "missing: $tool"; exit 1; }; \
     done
 
@@ -52,13 +54,10 @@ RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir --upgrade \
     'wheel>=0.46.2'
 
 # All Python packages in one layer — lets pip resolve the full dependency graph once.
-# dtlpy pins attrs<25, validators<=0.18.2, fuzzyfinder<=2.1, webvtt-py==0.4.3
-# so those are omitted here to avoid install-then-downgrade waste.
 RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
-    # --- Dataloop SDK + web framework ---
-    'dtlpy' \
+    # --- Web framework ---
     'fastapi' \
-    'uvicorn' \
+    'uvicorn[standard]' \
     'python-multipart' \
     # --- Core runner dependencies ---
     'numpy' \
@@ -114,6 +113,132 @@ RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
     'langchain-openai' \
     'json-repair' \
     'markdown-to-mrkdwn'
+
+# grpcio: pre-install a binary wheel from Dell Artifactory before Block A so vertexai's
+# transitive grpcio dep is already satisfied and pip won't try a source build.
+RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir --only-binary=grpcio 'grpcio'
+
+# Block A: Dataloop / MCP + AI/LLM frameworks (no torch deps)
+# --only-binary=grpcio: vertexai pulls grpcio transitively; versions <1.67 have no
+# Python 3.13 wheel and fail to build from source (no c++ compiler in this image).
+RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir --only-binary=grpcio \
+    'pydantic-settings>=2.0.0' \
+    'mcp[cli]>=1.10.1' \
+    'dtlpymcp' \
+    'deepagents' \
+    'fastmcp>=0.1.0' \
+    'anthropic>=0.39.0' \
+    'google-genai' \
+    'vertexai' \
+    'google-cloud-aiplatform>=1.133.0' \
+    'langchain>=1.0.7' \
+    'langchain-chroma' \
+    'langchain-mcp-adapters' \
+    'langchain-text-splitters>=0.0.1' \
+    'langchain_community>=0.2.7' \
+    'langchain_nvidia_ai_endpoints' \
+    'langgraph>=1.0.3' \
+    'langgraph-prebuilt>=1.0.4' \
+    'langgraph-sdk>=0.2.9' \
+    'langsmith' \
+    'hume' \
+    'elevenlabs' \
+    'tavily-python' \
+    'assemblyai'
+
+# Block B: CV / ML (accelerate and easyocr omitted — both require torch which is not in this image)
+RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
+    'mediapipe>=0.10.21' \
+    'numba' \
+    'datasets' \
+    'chromadb>=0.4.0' \
+    'hf_xet'
+
+# Block C: Cloud storage + databases
+RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
+    'boto3' \
+    'botocore' \
+    'azure-identity' \
+    'azure-storage-blob' \
+    'google-auth' \
+    'google-cloud-billing' \
+    'google-cloud-compute' \
+    'google-cloud-container' \
+    'google-cloud-monitoring' \
+    'google-cloud-resource-manager' \
+    'google-cloud-storage' \
+    'google-cloud-vision' \
+    'rasterio' \
+    'pymongo' \
+    'motor' \
+    'duckdb' \
+    'couchbase' \
+    'singlestoredb' \
+    'snowflake-connector-python' \
+    'databricks-api' \
+    'databricks-sdk' \
+    'databricks-sql-connector'
+
+# Block D: Document / data processing + audio
+RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
+    'soundfile' \
+    'PyMuPDF>=1.23.0' \
+    'pymupdf-layout>=0.1.0' \
+    'pymupdf4llm>=0.0.8' \
+    'python-docx>=1.1.0' \
+    'python-pptx>=0.6.21' \
+    'openpyxl>=3.1.0' \
+    'pydicom' \
+    'unstructured>=0.10.0' \
+    'markdownify' \
+    'fastparquet' \
+    'beautifulsoup4' \
+    'ftfy' \
+    'regex' \
+    'shapely>=2.0.4' \
+    'raillabel' \
+    'rcsb-api>=1.2.0' \
+    'qai-hub'
+
+# Block E: Web / UI + utilities
+RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
+    'gradio' \
+    'seaborn' \
+    'ipython>=8.0.0' \
+    'jira' \
+    'click' \
+    'rich>=13.0.0' \
+    'dash-bootstrap-components' \
+    'dash_bootstrap_templates' \
+    'aiofiles>=23.0.0' \
+    'tenacity' \
+    'networkx' \
+    'gitpython>=3.1.0' \
+    'textwrap3' \
+    'typing-extensions>=4.13.1' \
+    'protobuf>=5.29.6' \
+    'websockets>=12.0' \
+    'zipp>=3.19.1' \
+    'setuptools' \
+    'cython>=3.0.0'
+
+# nltk from PyPI directly — Dell Artifactory mirror serves a corrupted wheel (hash mismatch).
+# Trust both pypi.org (index) and files.pythonhosted.org (wheel downloads) to bypass
+# the corporate proxy self-signed cert on both hosts.
+RUN PIP_INDEX_URL=https://pypi.org/simple \
+    PIP_TRUSTED_HOST="pypi.org files.pythonhosted.org" \
+    ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir 'nltk>=3.8.0'
+
+RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
+    # --- Testing and linting ---
+    'pytest>=7.4.0' \
+    'pytest-asyncio>=0.21.0' \
+    'pytest-cov>=4.1.0' \
+    'pytest-mock>=3.11.1' \
+    'black>=23.0.0' \
+    'flake8>=6.0.0' \
+    'mypy>=1.0.0' \
+    'ruff>=0.1.0'
 
 # Make /tmp accessible: existing files (chmod) + future files (ACL is not available
 # in bci-minimal because setfacl/acl is not installed, but 777 suffices for runner needs)
