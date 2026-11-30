@@ -62,5 +62,9 @@ build_and_push dockerfiles/gpu/python3.12/gpu.python3.12.cuda11.8.pytorch2.Docke
 # ── Python 3.14 Consolidated CPU Image ───────────────────────────────────────
 build_and_push dockerfiles/cpu/python3.14/cpu.python3.14.full.Dockerfile  "cpu:python3.14_full"
 
+# ── Python 3.13 BCI CPU Images ───────────────────────────────────────────────
+build_and_push dockerfiles/cpu/python3.13/cpu.python3.13.full.bci.Dockerfile     "cpu:python3.13_full_bci"
+build_and_push dockerfiles/cpu/python3.13/cpu.python3.13.minimal.bci.Dockerfile  "cpu:python3.13_minimal_bci"
+
 echo ""
 echo "Done. All images built$([ "$PUSH" = true ] && echo ' and pushed' || echo ' (push skipped)')."
