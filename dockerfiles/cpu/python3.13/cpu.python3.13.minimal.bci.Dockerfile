@@ -71,7 +71,7 @@ RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
     'nms==0.1.6' \
     'Pillow>=12.0.0' \
     'ffmpeg-python' \
-    'tornado==6.5.7' \
+    'tornado==6.6.1' \
     'psutil>=7.0.0' \
     'certifi>=2026.2.25' \
     'aiohttp>=3.13.0,<4' \
