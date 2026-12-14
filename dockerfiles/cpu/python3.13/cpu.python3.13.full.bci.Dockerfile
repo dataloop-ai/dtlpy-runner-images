@@ -15,7 +15,7 @@ RUN zypper --non-interactive refresh && \
         which && \
     find /var/cache/zypp/packages/ -name '*.rpm' -exec cp -t /tmp/tools {} + 2>/dev/null || true
 
-FROM gcr.io/viewo-g/dl-python:python3.13-bci-v1
+FROM hub.dataloop.ai/dataloop/dl-python:python3.13-bci-v4
 
 ENV DL_PYTHON_EXECUTABLE=/usr/bin/python3.13
 ENV PIP_NO_CACHE_DIR=1
