@@ -15,7 +15,7 @@ RUN zypper --non-interactive refresh && \
         which && \
     find /var/cache/zypp/packages/ -name '*.rpm' -exec cp -t /tmp/tools {} + 2>/dev/null || true
 
-FROM gcr.io/viewo-g/dl-python:python3.13-bci-v1
+FROM hub.dataloop.ai/dataloop/bases/dl-python:python3.13-bci-v4
 
 ENV DL_PYTHON_EXECUTABLE=/usr/bin/python3.13
 ENV PIP_NO_CACHE_DIR=1
@@ -71,7 +71,7 @@ RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
     'nms==0.1.6' \
     'Pillow>=12.0.0' \
     'ffmpeg-python' \
-    'tornado==6.5.7' \
+    'tornado==6.5.9' \
     'psutil>=7.0.0' \
     'certifi>=2026.2.25' \
     'aiohttp>=3.13.0,<4' \
