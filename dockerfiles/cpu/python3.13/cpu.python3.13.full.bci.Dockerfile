@@ -12,10 +12,31 @@ RUN zypper --non-interactive refresh && \
         gawk \
         grep \
         findutils \
-        which && \
+        which \
+        # git: some apps clone a git codebase. git-core needs less and libcurl4; curl needs the rest.
+        less \
+        libcurl4 \
+        libsha1detectcoll1 \
+        krb5 \
+        libbrotlidec1 \
+        libbrotlicommon1 \
+        libidn2-0 \
+        libunistring5 \
+        libldap-2 \
+        libldap-data \
+        libsasl2-3 \
+        libnghttp2-14 \
+        libpsl5 \
+        libssh4 \
+        libssh-config \
+        libcom_err2 \
+        libkeyutils1 \
+        libverto1 \
+        git-core && \
     find /var/cache/zypp/packages/ -name '*.rpm' -exec cp -t /tmp/tools {} + 2>/dev/null || true
 
-FROM hub.dataloop.ai/dataloop/bases/dl-python:python3.13-bci-v4
+# Stable tag: moves with each dl-python build (dataloop-infra src/services-base-images/INDEX.md)
+FROM hub.dataloop.ai/dataloop/bases/dl-python:python3.13-bci
 
 ENV DL_PYTHON_EXECUTABLE=/usr/bin/python3.13
 ENV PIP_NO_CACHE_DIR=1
@@ -42,7 +63,7 @@ RUN set -eu && \
         echo "INFO: no utility RPMs to install"; \
     fi && \
     rm -rf /tmp/tools && \
-    for tool in sed awk grep xargs find which; do \
+    for tool in sed awk grep xargs find which git; do \
         command -v "$tool" >/dev/null || { echo "missing: $tool"; exit 1; }; \
     done
 
@@ -71,7 +92,7 @@ RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
     'nms==0.1.6' \
     'Pillow>=12.0.0' \
     'ffmpeg-python' \
-    'tornado==6.5.9' \
+    'tornado==6.6.2' \
     'psutil>=7.0.0' \
     'certifi>=2026.2.25' \
     'aiohttp>=3.13.0,<4' \
@@ -97,8 +118,11 @@ RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
     'faiss-cpu' \
     'transformers>=4.37.0' \
     'huggingface-hub' \
-    # --- Video processing ---
+    # --- Video processing (ffmpeg/ffprobe binaries come from shaka-streamer-binaries, linked below) ---
     'imageio' \
+    'shaka-streamer-binaries' \
+    # --- Geospatial / TIFF ---
+    'rasterio' \
     # --- Utilities ---
     'nest_asyncio' \
     'pyyaml>=5.3.1' \
@@ -114,6 +138,14 @@ RUN ${DL_PYTHON_EXECUTABLE} -m pip install --no-cache-dir \
     'langchain-openai' \
     'json-repair' \
     'markdown-to-mrkdwn'
+
+# ffmpeg and ffprobe for video preprocessing: static binaries shipped in the shaka-streamer-binaries wheel
+# (SLES 16 has no ffmpeg package). Harbor's scanner does not see their version, so bump the wheel deliberately.
+RUN SITE=$(${DL_PYTHON_EXECUTABLE} -c "import streamer_binaries, os; print(os.path.dirname(streamer_binaries.__file__))") && \
+    ln -sf "$SITE/ffmpeg-linux-x64" /usr/bin/ffmpeg && \
+    ln -sf "$SITE/ffprobe-linux-x64" /usr/bin/ffprobe && \
+    ffmpeg -version | head -1 && ffprobe -version | head -1 && \
+    ${DL_PYTHON_EXECUTABLE} -c "import rasterio, tornado; print('rasterio', rasterio.__version__, 'tornado', tornado.version)"
 
 # Make /tmp accessible: existing files (chmod) + future files (ACL is not available
 # in bci-minimal because setfacl/acl is not installed, but 777 suffices for runner needs)
