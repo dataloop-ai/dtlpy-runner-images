@@ -12,10 +12,31 @@ RUN zypper --non-interactive refresh && \
         gawk \
         grep \
         findutils \
-        which && \
+        which \
+        # git: some apps clone a git codebase. git-core needs less and libcurl4; curl needs the rest.
+        less \
+        libcurl4 \
+        libsha1detectcoll1 \
+        krb5 \
+        libbrotlidec1 \
+        libbrotlicommon1 \
+        libidn2-0 \
+        libunistring5 \
+        libldap-2 \
+        libldap-data \
+        libsasl2-3 \
+        libnghttp2-14 \
+        libpsl5 \
+        libssh4 \
+        libssh-config \
+        libcom_err2 \
+        libkeyutils1 \
+        libverto1 \
+        git-core && \
     find /var/cache/zypp/packages/ -name '*.rpm' -exec cp -t /tmp/tools {} + 2>/dev/null || true
 
-FROM hub.dataloop.ai/dataloop/bases/dl-python:python3.13-bci-v4
+# Stable tag: moves with each dl-python build (dataloop-infra src/services-base-images/INDEX.md)
+FROM hub.dataloop.ai/dataloop/bases/dl-python:python3.13-bci
 
 ENV DL_PYTHON_EXECUTABLE=/usr/bin/python3.13
 ENV PIP_NO_CACHE_DIR=1
@@ -42,7 +63,7 @@ RUN set -eu && \
         echo "INFO: no utility RPMs to install"; \
     fi && \
     rm -rf /tmp/tools && \
-    for tool in sed awk grep xargs find which; do \
+    for tool in sed awk grep xargs find which git; do \
         command -v "$tool" >/dev/null || { echo "missing: $tool"; exit 1; }; \
     done
 
